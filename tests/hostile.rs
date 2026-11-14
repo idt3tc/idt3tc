@@ -289,10 +289,20 @@ fn sample_files() -> Vec<(String, Vec<u8>)> {
         ("psd raw".to_string(), valid_psd(false)),
         ("psd rle".to_string(), valid_psd(true)),
     ];
-    for (rle, bpp) in [(false, 32), (true, 32), (true, 24), (true, 8)] {
-        let o = TgaOptions { rle, bpp, ..Default::default() };
+    for (rle, bpp) in [(false, 32), (true, 32), (true, 24), (false, 8)] {
+        let o = TgaOptions { rle, bpp };
         files.push((format!("tga {bpp} rle={rle}"), encode_tga(&rgba, &o).unwrap().0));
     }
+    // The encoder refuses RLE grayscale (type 11), but inputs may use it, so
+    // one is built by hand: every 9 pixel row as a single raw packet.
+    let gray = encode_tga(&rgba, &TgaOptions { bpp: 8, rle: false }).unwrap().0;
+    let mut gray_rle = gray[..18].to_vec();
+    gray_rle[2] = 11;
+    for row in gray[18..].chunks_exact(9) {
+        gray_rle.push(8);
+        gray_rle.extend_from_slice(row);
+    }
+    files.push(("tga 8 rle=true".to_string(), gray_rle));
     for codec in [DdsCodec::Bc1, DdsCodec::Bc3, DdsCodec::Bc4, DdsCodec::Bc5, DdsCodec::Bc7, DdsCodec::Bgr8, DdsCodec::Rgba8] {
         let mut o = DdsOptions { codec, ..Default::default() };
         o.block.quality = 0.05;

@@ -3,17 +3,18 @@
 use super::image::{Image, analyze_alpha, luma, to_byte};
 use crate::common::{Error, Result};
 
-/// Defaults match what the idTech 3 TGA loader handles: uncompressed,
-/// bottom-up rows (ioquake3 ignores the top-down flag and would show the
-/// texture upside down).
+/// The encoder only writes TGAs every idTech 3 loader accepts: no color
+/// map, image type 2 (true-color), 10 (RLE true-color) or 3 (grayscale),
+/// 24 or 32 bit for true-color and 8 bit only for grayscale, non-zero
+/// dimensions and bottom-left origin (descriptor bit 5 clear; ioquake3
+/// ignores that bit and would show top-down images upside down).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct TgaOptions {
     /// 0 = auto (32 with alpha, else 24), 8 (gray), 24, 32.
     pub bpp: i32,
-    /// RLE compression (image types 10 and 11).
+    /// RLE compression (image type 10). Not available for 8 bit, since the
+    /// engine does not load RLE grayscale (type 11).
     pub rle: bool,
-    /// Rows stored top-down (descriptor bit 5).
-    pub top_origin: bool,
 }
 
 fn put16(out: &mut Vec<u8>, v: i32) {
@@ -68,25 +69,28 @@ pub fn encode_tga(img: &Image, opts: &TgaOptions) -> Result<(Vec<u8>, i32)> {
     if bpp != 8 && bpp != 24 && bpp != 32 {
         return Err(Error::usage(format!("TGA: unsupported bit depth {bpp} (use 8, 24 or 32)")));
     }
+    if bpp == 8 && opts.rle {
+        return Err(Error::usage("TGA: RLE is not supported for 8-bit grayscale (type 11 does not load in idTech 3)"));
+    }
     let gray = bpp == 8;
     let px = (bpp / 8) as usize;
     let mut out = Vec::with_capacity(18 + img.pixel_count() * px);
     out.push(0); // no image ID
     out.push(0); // no color map
-    // 2 = truecolor, 3 = grayscale, +8 = RLE
-    out.push((if gray { 3 } else { 2 }) + if opts.rle { 8 } else { 0 });
+    // 2 = true-color, 10 = RLE true-color, 3 = grayscale (never RLE).
+    out.push(if gray { 3 } else if opts.rle { 10 } else { 2 });
     out.extend_from_slice(&[0; 5]); // color map spec
     put16(&mut out, 0); // x origin
     put16(&mut out, 0); // y origin
     put16(&mut out, img.width);
     put16(&mut out, img.height);
     out.push(bpp as u8);
-    // Descriptor: alpha bits in the low nibble, bit 5 = top-down rows.
-    out.push((if bpp == 32 { 8 } else { 0 }) | if opts.top_origin { 0x20 } else { 0 });
+    // Descriptor: alpha bits in the low nibble; bit 5 (top-down rows) stays
+    // clear, so the rows below are written bottom row first.
+    out.push(if bpp == 32 { 8 } else { 0 });
 
     let mut row = vec![0u8; img.width as usize * px];
-    for i in 0..img.height {
-        let y = if opts.top_origin { i } else { img.height - 1 - i };
+    for y in (0..img.height).rev() {
         for (p, d) in img.row(y).chunks_exact(4).zip(row.chunks_exact_mut(px)) {
             if gray {
                 d[0] = to_byte(luma(p));

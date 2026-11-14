@@ -226,6 +226,13 @@ fn foreign_key() {
 }
 
 #[test]
+fn tga_non_idtech3_options() {
+    // RLE grayscale (type 11) and top-down rows are not offered for TGA.
+    run(&["img", "--new", "8x8", "--save", "x.tga", "bpp=8", "rle"]).expect(2, "rle is not supported with bpp=8");
+    run(&["img", "--new", "8x8", "--save", "x.tga", "origin=top"]).expect(2, "origin");
+}
+
+#[test]
 fn no_format() {
     run(&["img", "--new", "8x8", "--save", "x.xyz"]).expect(2, "cannot derive the format");
 }

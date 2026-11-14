@@ -147,12 +147,16 @@ fn create_save(arg: &str, o: &mut OptionReader) -> Result<Op> {
     // then reports e.g. codec= on a TGA output as an error.
     let settings = match fmt {
         Format::Tga => {
-            let bpp = o.choice("bpp", &["auto", "8", "24", "32"], 0)?;
-            SaveSettings::Tga(TgaOptions {
-                bpp: [0, 8, 24, 32][bpp],
-                rle: o.flag("rle", false)?,
-                top_origin: o.choice("origin", &["bottom", "top"], 0)? == 1,
-            })
+            let bpp = [0, 8, 24, 32][o.choice("bpp", &["auto", "8", "24", "32"], 0)?];
+            let rle = o.flag("rle", false)?;
+            // Rejected up front rather than per input: idTech 3 has no loader
+            // for RLE grayscale (type 11), so such a file would be useless.
+            if bpp == 8 && rle {
+                return Err(Error::usage(
+                    "--save: rle is not supported with bpp=8 (idTech 3 cannot load RLE grayscale TGAs)",
+                ));
+            }
+            SaveSettings::Tga(TgaOptions { bpp, rle })
         }
         Format::Dds => {
             let mut dds = DdsOptions::default();
@@ -206,15 +210,9 @@ fn create_save(arg: &str, o: &mut OptionReader) -> Result<Op> {
                 }
             }
             let img = &ctx.image;
-            let mut warning = None;
             let (bytes, desc) = match settings {
                 SaveSettings::Tga(tga) => {
                     let (bytes, bpp) = encode_tga(img, &tga)?;
-                    if tga.rle && bpp == 8 {
-                        warning = Some(format!(
-                            "warning: {path}: RLE grayscale TGAs (type 11) are not supported by the idTech 3 loader"
-                        ));
-                    }
                     (bytes, format!("tga {bpp}-bit{}", if tga.rle { " rle" } else { "" }))
                 }
                 SaveSettings::Dds(dds) => {
@@ -233,9 +231,6 @@ fn create_save(arg: &str, o: &mut OptionReader) -> Result<Op> {
                 SaveSettings::Bmp { channels } => (encode_bmp(img, channels)?, "bmp".to_string()),
             };
             let (w, h) = (img.width, img.height);
-            if let Some(msg) = warning {
-                ctx.info(msg);
-            }
             fs::write_file(&path, &bytes)?;
             ctx.info(format!("wrote {path} ({w}x{h}, {desc}, {})", size_string(bytes.len())));
             Ok(())
@@ -433,8 +428,7 @@ pub fn ops() -> Vec<OpInfo> {
                     opt("format", "auto", "tga, dds, png, jpg, bmp"),
                     opt("mkdir", "1", "create missing parent directories"),
                     opt("bpp", "auto", "TGA: auto (32 with alpha, else 24), 8 (grayscale), 24, 32"),
-                    opt("rle", "0", "TGA: run-length compression (supported by idTech 3 for 24/32 bit)"),
-                    opt("origin", "bottom", "TGA: row order; ioquake3 ignores the flag, keep bottom for idTech 3"),
+                    opt("rle", "0", "TGA: run-length compression (type 10); 24/32 bit only"),
                     opt(
                         "codec",
                         "auto",

@@ -24,22 +24,65 @@ fn dds_roundtrip(src: &Image, codec: DdsCodec) -> (Image, DdsResult) {
     (out, r)
 }
 
+/// Asserts that a TGA header only uses what every idTech 3 loader accepts.
+fn assert_idtech3_tga(b: &[u8], w: u16, h: u16) {
+    assert_eq!(b[0], 0, "image ID length");
+    assert_eq!(b[1], 0, "color map type");
+    assert_eq!(&b[3..8], &[0; 5], "color map spec");
+    let (kind, bpp) = (b[2], b[16]);
+    match kind {
+        2 | 10 => assert!(bpp == 24 || bpp == 32, "true-color depth {bpp}"),
+        3 => assert_eq!(bpp, 8, "grayscale depth"),
+        _ => panic!("image type {kind}"),
+    }
+    assert_eq!(u16::from_le_bytes([b[12], b[13]]), w);
+    assert_eq!(u16::from_le_bytes([b[14], b[15]]), h);
+    assert!(w > 0 && h > 0);
+    // Bottom-left origin: bit 5 clear; alpha bits match the depth.
+    assert_eq!(b[17] & 0x20, 0, "top-origin bit");
+    assert_eq!(b[17] & 0x0f, if bpp == 32 { 8 } else { 0 }, "alpha bits");
+}
+
 #[test]
 fn tga_roundtrip_variants() {
     let src = make_test_image(33, 17, true);
     for rle in [false, true] {
-        for top in [false, true] {
-            let (bytes, bpp) = encode_tga(&src, &TgaOptions { rle, top_origin: top, ..Default::default() }).unwrap();
-            assert_eq!(bpp, 32);
-            assert_eq!(bytes[2], if rle { 10 } else { 2 });
-            // Alpha bits and origin flag.
-            assert_eq!(bytes[17] & 0x0f, 8);
-            assert_eq!(bytes[17] & 0x20 != 0, top);
-            let back = decode(&bytes, "t.tga");
-            assert_eq!((back.width, back.height), (33, 17));
-            assert_eq!(max_byte_diff(&src, &back), 0);
+        let (bytes, bpp) = encode_tga(&src, &TgaOptions { rle, ..Default::default() }).unwrap();
+        assert_eq!(bpp, 32);
+        assert_eq!(bytes[2], if rle { 10 } else { 2 });
+        assert_idtech3_tga(&bytes, 33, 17);
+        let back = decode(&bytes, "t.tga");
+        assert_eq!((back.width, back.height), (33, 17));
+        assert_eq!(max_byte_diff(&src, &back), 0);
+    }
+}
+
+#[test]
+fn tga_only_idtech3_variants() {
+    // Every accepted option combination yields a loadable header, written
+    // bottom row first; 1xN and Nx1 strips included.
+    for (w, h) in [(1, 1), (1, 9), (9, 1), (5, 3)] {
+        let src = make_test_image(w, h, true);
+        for bpp in [0, 8, 24, 32] {
+            for rle in [false, true] {
+                let r = encode_tga(&src, &TgaOptions { bpp, rle });
+                if bpp == 8 && rle {
+                    // Type 11 (RLE grayscale) does not load in idTech 3.
+                    assert!(r.is_err());
+                    continue;
+                }
+                let (bytes, _) = r.unwrap();
+                assert_idtech3_tga(&bytes, w as u16, h as u16);
+            }
         }
     }
+    // The first stored row is the bottom one.
+    let mut img = Image::filled(1, 2, Color::new(0.0, 0.0, 0.0, 1.0));
+    img.row_mut(1).copy_from_slice(&[1.0, 1.0, 1.0, 1.0]);
+    let (b, _) = encode_tga(&img, &TgaOptions { bpp: 24, rle: false }).unwrap();
+    assert_eq!(&b[18..], &[255, 255, 255, 0, 0, 0]);
+    // Empty images are refused instead of writing a zero dimension.
+    assert!(encode_tga(&Image::default(), &TgaOptions::default()).is_err());
 }
 
 #[test]

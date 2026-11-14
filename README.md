@@ -115,7 +115,7 @@ Colors are `#rrggbb[aa]`, `rrggbb[aa]`, `#rgb[a]`, `r,g,b[,a]` (0-255) or a name
 
 ### Output formats
 
-**TGA** (`.tga`): defaults match the idTech 3 loader: uncompressed, bottom-up rows (ioquake3 ignores the top-down flag), 32 bit with alpha else 24 bit. Options: `bpp=auto|8|24|32`, `rle`, `origin=bottom|top`. RLE packets never cross scanlines. 8-bit RLE (type 11) is not supported by the engine, so `idt3tc` warns about it.
+**TGA** (`.tga`): only files every idTech 3 loader accepts are written: no color map, image type 2 (uncompressed true-color), 10 (RLE true-color) or 3 (grayscale), 24 bit RGB or 32 bit RGBA (8 bit only for grayscale), non-zero dimensions and a bottom-left origin (descriptor bit 5 clear; ioquake3 ignores the flag, so top-down files would show upside down). The default is uncompressed, 32 bit with alpha, else 24 bit. Options: `bpp=auto|8|24|32` and `rle`. RLE packets never cross scanlines. The engine cannot load RLE grayscale (type 11), so `rle` together with `bpp=8` is rejected.
 
 **DDS** (`.dds`), for engines with DDS support:
 
