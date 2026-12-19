@@ -1,54 +1,13 @@
 //! Compiles the vendored Compressonator CMP_Core (BC1-BC7 block encoders)
 //! into a static library linked into idt3tc.
 //!
-//! The vendored files in third_party/compressonator are pristine upstream
-//! copies. They are copied into OUT_DIR with the fixes below applied, and
-//! compiled from there together with the replacements in cmp/.
+//! The files in extern/compressonator come from the idt3tc branch of the
+//! Compressonator fork, which carries the fixes for upstream's undefined
+//! behaviour as commits (see extern/compressonator/README.md). They are
+//! compiled as they are, together with the replacements in cmp/.
 
 use std::env;
-use std::fs;
-use std::path::{Path, PathBuf};
-
-/// Directories of the vendored tree that are copied and compiled. Whole
-/// directories are copied because the sources include their headers with
-/// quotes, which always finds the sibling file first.
-const CMP_DIRS: &[&str] = &[
-    "cmp_core/shaders",
-    "cmp_core/source",
-    "applications/_libs/cmp_math",
-];
-
-/// Exact text substitutions (file, old, new). `old` must occur, so a version
-/// bump that moves the code fails loudly instead of silently dropping a fix.
-const CMP_PATCHES: &[(&str, &str, &str)] = &[
-    // pack_index() shifts a 32-bit value by up to 60 bits. GCC on x86 happens
-    // to produce what was meant (the hardware masks the count to 5 bits);
-    // clang treats the path as unreachable and the encoder traps on the first
-    // BC7 mode 4/5 block. k / 8 already selects the word, so masking is what
-    // was intended.
-    (
-        "cmp_core/shaders/bc7_encode_kernel.cpp",
-        "(CGV_UINT32)(src_index[k] & 0x0F) << shift;",
-        "(CGV_UINT32)(src_index[k] & 0x0F) << (shift & 31);",
-    ),
-    // The BC3/BC4/BC5 alpha index packing shifts signed 3-bit indices into
-    // bit 31 and beyond, which overflows int; the target words are unsigned.
-    (
-        "cmp_core/shaders/bcn_common_kernel.h",
-        "cmpBlock.x |= (pcIndices[i] << (16 + (i * 3)));",
-        "cmpBlock.x |= ((CGU_UINT32)pcIndices[i] << (16 + (i * 3)));",
-    ),
-    (
-        "cmp_core/shaders/bcn_common_kernel.h",
-        "cmpBlock.x |= (pcIndices[5] << 31);",
-        "cmpBlock.x |= ((CGU_UINT32)pcIndices[5] << 31);",
-    ),
-    (
-        "cmp_core/shaders/bcn_common_kernel.h",
-        "cmpBlock.y |= (pcIndices[i] << (i * 3 - 16));",
-        "cmpBlock.y |= ((CGU_UINT32)pcIndices[i] << (i * 3 - 16));",
-    ),
-];
+use std::path::PathBuf;
 
 /// Upstream sources compiled into the library (relative to the tree root).
 /// Upstream's CPUID based SIMD dispatch is replaced by cmp/ so that every
@@ -69,14 +28,11 @@ const CMP_SOURCES: &[&str] = &[
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
-    let upstream = manifest.join("third_party/compressonator");
-    let tree = out.join("compressonator");
+    let tree = manifest.join("extern/compressonator");
 
     println!("cargo::rerun-if-changed=build.rs");
-    println!("cargo::rerun-if-changed=third_party/compressonator");
+    println!("cargo::rerun-if-changed=extern/compressonator");
     println!("cargo::rerun-if-changed=cmp");
-
-    prepare_tree(&upstream, &tree);
 
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
     let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap();
@@ -140,41 +96,4 @@ fn main() {
     }
 
     build.compile("idt3tc_cmp_core");
-}
-
-/// Copies the vendored directories into `tree`, applying CMP_PATCHES.
-/// Files are only rewritten when their content changes, so rebuilding does
-/// not touch timestamps.
-fn prepare_tree(upstream: &Path, tree: &Path) {
-    let mut applied = vec![false; CMP_PATCHES.len()];
-    for dir in CMP_DIRS {
-        let src_dir = upstream.join(dir);
-        let entries = fs::read_dir(&src_dir)
-            .unwrap_or_else(|e| panic!("cannot read {}: {e}", src_dir.display()));
-        let mut names: Vec<_> = entries.map(|e| e.unwrap().path()).filter(|p| p.is_file()).collect();
-        names.sort();
-        for path in names {
-            let rel = format!("{dir}/{}", path.file_name().unwrap().to_str().unwrap());
-            let mut content = fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
-            for (i, (file, old, new)) in CMP_PATCHES.iter().enumerate() {
-                if *file == rel {
-                    assert!(
-                        content.contains(old),
-                        "Compressonator patch not applicable to {rel}: '{old}'"
-                    );
-                    content = content.replace(old, new);
-                    applied[i] = true;
-                }
-            }
-            let dest = tree.join(&rel);
-            fs::create_dir_all(dest.parent().unwrap()).unwrap();
-            if fs::read_to_string(&dest).ok().as_deref() != Some(content.as_str()) {
-                fs::write(&dest, content).unwrap();
-            }
-        }
-    }
-    for (i, done) in applied.iter().enumerate() {
-        assert!(*done, "Compressonator patch target missing: {}", CMP_PATCHES[i].0);
-    }
 }

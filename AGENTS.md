@@ -58,11 +58,12 @@ undefined behaviour and silently wrong output are not acceptable.
   attack surface. Keep exact versions in `Cargo.lock` (always build with
   `--locked`) and enable only the decoder features that are needed. CMP_Core
   is C++ behind the FFI in `src/img/bcn.rs` and `cmp/cmp_capi.cpp`, so none
-  of Rust's guarantees hold there: keep the local patches in `build.rs` that
-  remove its undefined behaviour, and only hand it complete 4x4 blocks and
-  buffers whose sizes were checked on the Rust side. Every `unsafe` block
-  carries a `// SAFETY:` comment stating why its pointers and sizes are
-  valid. When updating dependencies, look at their security fixes.
+  of Rust's guarantees hold there: fix its undefined behaviour as commits on
+  the `idt3tc` branch of the fork it is vendored from (see
+  `extern/compressonator/README.md`), never by editing the vendored copy,
+  and only hand it complete 4x4 blocks and buffers whose sizes were
+  checked on the Rust side. Every `unsafe` block carries a `// SAFETY:`
+  comment stating why its pointers and sizes are valid. When updating dependencies, look at their security fixes.
 - Placeholders expanded from input paths must not be able to escape the
   output root the user asked for. Paths derived from scanned files are
   relative to the scanned directory. Keep it that way.

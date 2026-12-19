@@ -44,7 +44,7 @@ The Linux binaries are fully static, the macOS ones only link `libSystem`, and t
 ### Dependencies
 
 - Crates, pinned with checksums in `Cargo.lock`: [image](https://crates.io/crates/image) for decoding PNG, JPEG, BMP, GIF, HDR, PNM and TGA (only these decoders are enabled), [png](https://crates.io/crates/png), [rayon](https://crates.io/crates/rayon) for the parallel runs and [libm](https://crates.io/crates/libm) for math functions that give the same results on every platform. The DDS and PSD readers are part of idt3tc.
-- [Compressonator](https://github.com/GPUOpen-Tools/compressonator) V4.6.0: the `CMP_Core` BC1-BC7 block encoders and decoders, vendored unmodified in `third_party/compressonator` (see its README there). `build.rs` compiles them with the C API shim in `cmp/` and applies the local fixes for undefined behaviour at build time.
+- [Compressonator](https://github.com/GPUOpen-Tools/compressonator) V4.6.0: the `CMP_Core` BC1-BC7 block encoders and decoders, vendored in `extern/compressonator` from the `idt3tc` branch of [our fork](https://github.com/Vorschreibung/compressonator), which carries the fixes for upstream's undefined behaviour as separate commits (see the README there). `tools/vendor_compressonator.py` regenerates the copy from the pinned fork commit, and `build.rs` compiles it with the C API shim in `cmp/`.
 
 ### Reproducibility
 

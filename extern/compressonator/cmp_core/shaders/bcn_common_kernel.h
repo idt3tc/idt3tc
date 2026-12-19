@@ -893,17 +893,19 @@ static CGU_Vec2ui cmp_getBlockPackedIndices(CGU_Vec2f RampMinMax, CGU_FLOAT alph
 
         cmpBlock.x = (MinRampU << 8) | MaxRampU;
         cmpBlock.y = 0;
+        // The indices are signed CGU_INT32; widen them to the unsigned target type
+        // before shifting, as shifting into bit 31 and beyond overflows int.
         for (i = 0; i < 5; ++i)
         {
-            cmpBlock.x |= (pcIndices[i] << (16 + (i * 3)));
+            cmpBlock.x |= ((CGU_UINT32)pcIndices[i] << (16 + (i * 3)));
         }
         {
-            cmpBlock.x |= (pcIndices[5] << 31);
+            cmpBlock.x |= ((CGU_UINT32)pcIndices[5] << 31);
             cmpBlock.y |= (pcIndices[5] >> 1);
         }
         for (i = 6; i < BLOCK_SIZE_4X4; ++i)
         {
-            cmpBlock.y |= (pcIndices[i] << (i * 3 - 16));
+            cmpBlock.y |= ((CGU_UINT32)pcIndices[i] << (i * 3 - 16));
         }
     }
     else

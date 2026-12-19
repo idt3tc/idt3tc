@@ -473,7 +473,9 @@ void pack_index(CGV_UINT32 packed_index[2], CGV_UINT8 src_index[MAX_SUBSET_SIZE]
     CGV_UINT8 shift = 0;  // was CGV_UINT8
     for (CGU_INT k = 0; k < 16; k++)
     {
-        packed_index[k / 8] |= (CGV_UINT32)(src_index[k] & 0x0F) << shift;
+        // shift runs up to 60, but k / 8 already selects the word; shifting a
+        // 32-bit value by 32 or more is undefined, so only the low 5 bits count.
+        packed_index[k / 8] |= (CGV_UINT32)(src_index[k] & 0x0F) << (shift & 31);
         shift += 4;
     }
 }

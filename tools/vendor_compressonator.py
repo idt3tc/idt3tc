@@ -1,28 +1,33 @@
 #!/usr/bin/env python3
-"""Re-creates third_party/compressonator from the pinned upstream release.
+"""Re-creates extern/compressonator from the pinned commit of the fork.
 
 Only the files that the CMP_Core BC1-BC7 encoders need are vendored, byte for
-byte as published. The local fixes are applied by build.rs at build time, so
-the vendored tree can always be compared against upstream with this script:
+byte as committed on the `idt3tc` branch of the Compressonator fork. That
+branch is the upstream V4.6.0 release plus local fixes (mostly for undefined
+behaviour), one commit each, so every difference to upstream is reviewable
+there and can be offered upstream. Run it with a clone of the fork that
+contains the pinned commit:
 
-    python3 -I tools/vendor_compressonator.py [--tarball V4.6.0.tar.gz]
+    python3 -I tools/vendor_compressonator.py --repo ~/workspace/compressonator
 
-The script fails if the tarball does not match the pinned checksum or if any
-expected file is missing from it.
+The script fails if the pinned commit is missing from the clone, does not
+descend from the upstream release, or lacks any expected file. Blobs are read
+by their commit, so the state of the clone's working tree does not matter.
 """
 
 import argparse
-import hashlib
-import io
 import shutil
+import subprocess
 import sys
-import tarfile
 import tempfile
-import urllib.request
 from pathlib import Path
 
-URL = "https://github.com/GPUOpen-Tools/compressonator/archive/refs/tags/V4.6.0.tar.gz"
-SHA256 = "4e64d84336689763a107feff76275d59080a329d14242c55e2273f7319530743"
+FORK_URL = "https://github.com/Vorschreibung/compressonator"
+UPSTREAM_URL = "https://github.com/GPUOpen-Tools/compressonator"
+UPSTREAM_TAG = "V4.6.0"
+UPSTREAM_COMMIT = "095a143ad8cfbf9ed5afa4ea63c735bfd0fd04dd"
+# Tip of the fork's idt3tc branch that is vendored.
+COMMIT = "bd95a0a8aaf56b5d9a88df171c7a5f761af41d51"
 
 # Include closure of the sources compiled by build.rs, plus the license that
 # covers them. Keep this list explicit so upstream changes cannot slip in.
@@ -61,49 +66,52 @@ FILES = [
 ]
 
 
-def fetch(tarball):
-    """Returns the release tarball bytes after verifying the checksum."""
-    if tarball:
-        data = Path(tarball).read_bytes()
-    else:
-        with urllib.request.urlopen(URL) as resp:
-            data = resp.read()
-    digest = hashlib.sha256(data).hexdigest()
-    if digest != SHA256:
-        sys.exit(f"checksum mismatch: got {digest}, expected {SHA256}")
-    return data
+def git(repo, *args):
+    """Runs git in `repo` and returns its raw stdout, exiting on failure."""
+    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
+    if proc.returncode != 0:
+        sys.exit(f"git {' '.join(args)} failed: {proc.stderr.decode(errors='replace').strip()}")
+    return proc.stdout
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--tarball", help="use this local copy instead of downloading")
+    ap.add_argument("--repo", required=True, type=Path, help=f"clone of {FORK_URL} containing the pinned commit")
     args = ap.parse_args()
 
-    dest = Path(__file__).resolve().parent.parent / "third_party" / "compressonator"
-    data = fetch(args.tarball)
+    root = Path(__file__).resolve().parent.parent
+    dest = root / "extern" / "compressonator"
+
+    commit = git(args.repo, "rev-parse", "--verify", "--end-of-options", f"{COMMIT}^{{commit}}").decode().strip()
+    # The fixes must sit on top of the upstream release, so that the commits
+    # listed in the README are the complete difference to upstream.
+    proc = subprocess.run(["git", "-C", str(args.repo), "merge-base", "--is-ancestor", UPSTREAM_COMMIT, commit])
+    if proc.returncode != 0:
+        sys.exit(f"{commit} does not descend from upstream {UPSTREAM_TAG} ({UPSTREAM_COMMIT})")
+    fixes = git(args.repo, "log", "--reverse", "--format=- `%h` %s", f"{UPSTREAM_COMMIT}..{commit}").decode()
 
     with tempfile.TemporaryDirectory() as tmp:
         staging = Path(tmp) / "compressonator"
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
-            members = {}
-            for m in tar.getmembers():
-                # Strip the "compressonator-4.6.0/" top-level directory.
-                parts = m.name.split("/", 1)
-                if len(parts) == 2 and m.isfile():
-                    members[parts[1]] = m
-            for name in FILES:
-                m = members.get(name)
-                if m is None:
-                    sys.exit(f"missing from tarball: {name}")
-                out = staging / name
-                out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_bytes(tar.extractfile(m).read())
-        shutil.copy(Path(__file__).resolve().parent.parent / "third_party" / "compressonator.README.md",
-                    staging / "README.md")
+        for name in FILES:
+            # cat-file reads the blob as committed, without any filters.
+            data = git(args.repo, "cat-file", "blob", f"{commit}:{name}")
+            out = staging / name
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(data)
+        template = (root / "extern" / "compressonator.README.md").read_text()
+        readme = template.format(
+            fork_url=FORK_URL,
+            commit=commit,
+            upstream_url=UPSTREAM_URL,
+            upstream_tag=UPSTREAM_TAG,
+            upstream_commit=UPSTREAM_COMMIT,
+            fixes=fixes.strip() or "(none)",
+        )
+        (staging / "README.md").write_text(readme)
         if dest.exists():
             shutil.rmtree(dest)
         shutil.copytree(staging, dest)
-    print(f"vendored {len(FILES)} files into {dest}")
+    print(f"vendored {len(FILES)} files of {commit} into {dest}")
 
 
 if __name__ == "__main__":
