@@ -41,7 +41,8 @@ pub fn create_directories(path: &str) -> Result<()> {
 /// Lists the regular files below `dir` (optionally recursing), sorted by
 /// path. Symlinks are followed like the targets they point to, but every
 /// directory is visited at most once, so symlink loops cannot make the scan
-/// run away.
+/// run away. A directory reachable through several paths is listed under
+/// the one that comes first in a depth-first walk in sorted name order.
 pub fn list_files(dir: &str, recursive: bool) -> Result<Vec<String>> {
     let mut out = Vec::new();
     let mut visited = HashSet::new();
@@ -59,9 +60,17 @@ fn list_into(dir: &str, recursive: bool, out: &mut Vec<String>, visited: &mut Ha
     }
     let entries = std::fs::read_dir(dir)
         .map_err(|e| Error::runtime(format!("cannot list directory '{dir}': {}", os_message(&e))))?;
+    let mut names = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| Error::runtime(format!("cannot list directory '{dir}': {}", os_message(&e))))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
+        names.push(entry.file_name().to_string_lossy().into_owned());
+    }
+    // Visit the entries in a fixed order instead of the order the file
+    // system returns them in: when a directory is reachable through several
+    // paths (symlinks), the first one visited is the one that gets listed,
+    // and that path ends up in the {rel}, {dir} and {name} placeholders.
+    names.sort();
+    for name in names {
         let full = join(dir, &name);
         if is_directory(&full) {
             if recursive {

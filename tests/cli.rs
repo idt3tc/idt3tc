@@ -346,3 +346,41 @@ fn scan_symlink_out_of_tree_stays_in_output_root() {
     assert!(dir.join("out/ext/x.tga").is_file());
     assert!(!dir.join("outside/x.tga").exists());
 }
+
+/// A directory reachable both directly and through a symlink is listed
+/// once, under the path that comes first in sorted order, no matter in
+/// which order the file system returns the directory entries. Before, the
+/// read_dir order decided it, so `{rel}` (and thereby where the output
+/// went) differed between file systems and between trees created in a
+/// different order.
+#[cfg(unix)]
+#[test]
+fn scan_symlinked_dir_listed_under_sorted_path() {
+    use std::os::unix::fs::symlink;
+
+    let dir = workdir("scan_symlink_alias_order");
+    run_in(&dir, &["img", "--new", "8x8", "--save", "x.png"]).expect(0, "wrote x.png");
+    // Several alias pairs, created link-first and real-first alternately,
+    // so that no single entry order of the file system can get them all
+    // right by chance.
+    for (i, tree) in ["t0", "t1", "t2", "t3"].iter().enumerate() {
+        for pair in ["a", "b", "c", "d"] {
+            let real = dir.join(format!("{tree}/{pair}-real"));
+            let alias = dir.join(format!("{tree}/{pair}-alias"));
+            fs::create_dir_all(dir.join(tree)).unwrap();
+            if i % 2 == 0 {
+                symlink(format!("{pair}-real"), &alias).unwrap();
+                fs::create_dir(&real).unwrap();
+            } else {
+                fs::create_dir(&real).unwrap();
+                symlink(format!("{pair}-real"), &alias).unwrap();
+            }
+            fs::copy(dir.join("x.png"), real.join("x.png")).unwrap();
+        }
+        run_in(&dir, &["img", tree, "-r", "--save", &format!("out-{tree}/{{rel}}.tga")]).expect(0, "wrote");
+        for pair in ["a", "b", "c", "d"] {
+            assert!(dir.join(format!("out-{tree}/{pair}-alias/x.tga")).is_file(), "{tree}: {pair}-alias");
+            assert!(!dir.join(format!("out-{tree}/{pair}-real")).exists(), "{tree}: {pair}-real");
+        }
+    }
+}
