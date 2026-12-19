@@ -1216,7 +1216,8 @@ CMP_STATIC float cgu_RGBABlockErrorLinear(const CGU_Vec4uc src_rgbBlock[BLOCK_SI
 
     //------------------------------------------------------------------
     // Calculate MSE of the block
-    // Note : pow is used as Float type for the code to be usable on CPU
+    // Squares are multiplications, not pow(), which libm computes with
+    // platform dependent rounding
     //------------------------------------------------------------------
     CGU_Vec3f serr;
     serr = 0.0f;
@@ -1234,9 +1235,9 @@ CMP_STATIC float cgu_RGBABlockErrorLinear(const CGU_Vec4uc src_rgbBlock[BLOCK_SI
         B = rgbBlock[j].z;
 
         // Norm colors
-        serr.x += pow(sR - R, 2.0f);
-        serr.y += pow(sG - G, 2.0f);
-        serr.z += pow(sB - B, 2.0f);
+        serr.x += (sR - R) * (sR - R);
+        serr.y += (sG - G) * (sG - G);
+        serr.z += (sB - B) * (sB - B);
     }
 
     // MSE for 16 texels
@@ -1253,7 +1254,8 @@ CMP_STATIC float cgu_RGBBlockError(const CGU_Vec3f src_rgbBlock[BLOCK_SIZE_4X4],
 
     //------------------------------------------------------------------
     // Calculate MSE of the block
-    // Note : pow is used as Float type for the code to be usable on CPU
+    // Squares are multiplications, not pow(), which libm computes with
+    // platform dependent rounding
     //------------------------------------------------------------------
     CGU_Vec3f serr;
     serr = 0.0f;
@@ -1280,9 +1282,9 @@ CMP_STATIC float cgu_RGBBlockError(const CGU_Vec3f src_rgbBlock[BLOCK_SIZE_4X4],
         B = rgbBlock[j].z;
 
         // Norm colors
-        serr.x += pow(sR - R, 2.0f);
-        serr.y += pow(sG - G, 2.0f);
-        serr.z += pow(sB - B, 2.0f);
+        serr.x += (sR - R) * (sR - R);
+        serr.y += (sG - G) * (sG - G);
+        serr.z += (sB - B) * (sB - B);
     }
 
     // MSE for 16 texels

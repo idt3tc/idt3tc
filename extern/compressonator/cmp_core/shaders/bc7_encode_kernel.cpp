@@ -2981,6 +2981,20 @@ CGU_UINT8 interpolate(CGU_UINT8 e0, CGU_UINT8 e1, CGU_UINT8 index, CGU_UINT8 ind
 }
 #endif
 
+// floor(log2(x)) for the cluster counts (powers of two), 0 for x < 2.
+// Computed with integers, as log(x) / log(2.0) truncates to one less
+// when the C library rounds log() down.
+static CGU_UINT32 bc7_floorLog2(CGU_UINT32 x)
+{
+    CGU_UINT32 n = 0;
+    while (x > 1)
+    {
+        x >>= 1;
+        n++;
+    }
+    return n;
+}
+
 void GetBC7Ramp(CGU_UINT32 endpoint[][MAX_DIMENSION_BIG],
                 CGU_FLOAT  ramp[MAX_DIMENSION_BIG][(1 << MAX_INDEX_BITS)],
                 CGU_UINT32 clusters[2],
@@ -3017,7 +3031,7 @@ void GetBC7Ramp(CGU_UINT32 endpoint[][MAX_DIMENSION_BIG],
 
     CGU_UINT32 rampIndex = clusters[0];
 
-    rampIndex = (CGU_UINT32)(log((double)rampIndex) / log(2.0));
+    rampIndex = bc7_floorLog2(rampIndex);
 
     // Generate colours for the RGB ramp
     for (i = 0; i < clusters[0]; i++)
@@ -3040,7 +3054,7 @@ void GetBC7Ramp(CGU_UINT32 endpoint[][MAX_DIMENSION_BIG],
     }
 
     rampIndex = clusters[1];
-    rampIndex = (CGU_UINT32)(log((CGU_FLOAT)rampIndex) / log(2.0));
+    rampIndex = bc7_floorLog2(rampIndex);
 
     if (!componentBits[COMP_ALPHA])
     {
