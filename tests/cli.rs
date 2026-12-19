@@ -244,6 +244,42 @@ fn fixed_output() {
     assert!(!dir.join("one.tga").exists());
 }
 
+/// Two inputs from a scan whose outputs land on the same file. The inputs
+/// are processed in parallel, so before this was rejected the file ended up
+/// with whichever result was renamed into place last.
+#[test]
+fn colliding_outputs() {
+    let dir = with_sources("colliding_outputs");
+    run_in(&dir, &["img", "--new", "8x8", "--save", "set/sub/a.png"]).expect(0, "wrote set/sub/a.png");
+    run_in(&dir, &["img", "set", "-r", "--save", "out/{name}.tga"])
+        .expect(2, "--save writes 'out/a.tga' for 'set/a.png' and --save writes 'out/a.tga' for 'set/sub/a.png'");
+    // Also across different save steps and with {w}/{h}, which are not known
+    // before the images are loaded.
+    run_in(&dir, &["img", "set", "-r", "--save", "out/{rel}.tga", "--save", "out/sub/{name}.tga"])
+        .expect(2, "--save writes 'out/sub/a.tga' for 'set/a.png' and --save writes 'out/sub/a.tga' for 'set/sub/a.png'");
+    run_in(&dir, &["img", "set", "-r", "--save", "out/{name}-{w}x{h}.tga"]).expect(2, "if the image sizes match");
+    // The same file given twice, spelled differently.
+    run_in(&dir, &["img", "set/a.png", "./set/../set/a.png", "--save", "out/{name}.tga"]).expect(2, "same file");
+    assert!(!dir.join("out").exists());
+    run_in(&dir, &["img", "set", "-r", "--save", "out/{rel}.tga"]).expect(0, "wrote out/sub/a.tga");
+}
+
+/// The run for one input writing the file that the run for another input
+/// reads, either as its input or through --composite/--load/--channel-from.
+#[test]
+fn output_read_by_other_input() {
+    let dir = with_sources("output_read_by_other_input");
+    fs::copy(dir.join("set/a.png"), dir.join("set/a.tga")).unwrap();
+    run_in(&dir, &["img", "set/a.tga", "set/a.png", "--save", "set/{stem}.png"])
+        .expect(2, "--save writes 'set/a.png' for 'set/a.tga' and input 'set/a.png' is read");
+    run_in(&dir, &["img", "set/a.png", "set/sub/b.png", "--composite", "out/0.tga", "--save", "out/{index}.tga"])
+        .expect(2, "--composite reads 'out/0.tga' for 'set/sub/b.png'");
+    assert!(!dir.join("out").exists());
+    // Converting files in place and reading a shared file are fine.
+    fs::remove_file(dir.join("set/a.tga")).unwrap();
+    run_in(&dir, &["img", "set", "-r", "--composite", "src.png", "--save", "set/{rel}.png"]).expect(0, "wrote set/a.png");
+}
+
 #[test]
 fn missing_input() {
     run(&["img", "nope.png", "--info"]).expect(2, "does not exist");

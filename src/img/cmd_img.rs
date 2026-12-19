@@ -6,13 +6,13 @@
 //! same pool. Messages of a run are buffered in its Context and printed in
 //! input order, so the output looks exactly like a sequential run.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
-use super::context::{Context, Stream, has_input_placeholder};
+use super::context::{Context, Stream, expand_template, has_input_placeholder};
 use super::io::{is_image_extension, load_image};
 use super::op::{Op, OpInfo, OpRegistry};
 use super::options::OptionReader;
@@ -428,6 +428,115 @@ fn print_output(output: &[(Stream, String)]) {
     }
 }
 
+/// How a run uses a file.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Access {
+    Read,
+    Write,
+}
+
+/// One file used by the run for one input, for check_path_conflicts().
+struct PathUse {
+    run: usize,
+    access: Access,
+    /// The op using it, "" for the input file itself.
+    op: &'static str,
+    /// The path as expanded from the template.
+    path: String,
+}
+
+impl PathUse {
+    fn describe(&self, inputs: &[Input]) -> String {
+        let input = inputs.get(self.run).map_or("", |i| i.path.as_str());
+        match self.access {
+            Access::Read if self.op.is_empty() => format!("input '{}' is read", self.path),
+            Access::Read => format!("--{} reads '{}' for '{input}'", self.op, self.path),
+            Access::Write => format!("--{} writes '{}' for '{input}'", self.op, self.path),
+        }
+    }
+}
+
+/// Fails if the runs for two different inputs would write the same file, or
+/// one would write a file that the other reads. The runs execute in
+/// parallel, so the result would depend on which one happens to finish
+/// first. The templates are expanded up front for every input; {w} and {h}
+/// are not known before the images are loaded and are compared as written,
+/// which still catches every collision that does not depend on the image
+/// sizes.
+fn check_path_conflicts(inputs: &[Input], steps: &[PipelineStep]) -> Result<()> {
+    if inputs.len() < 2 {
+        return Ok(());
+    }
+    let cwd = std::env::current_dir().unwrap_or_default();
+    // First use of every file, keyed by its normalized path.
+    let mut seen: HashMap<String, PathUse> = HashMap::new();
+    for (run, input) in inputs.iter().enumerate() {
+        let mut uses = vec![PathUse { run, access: Access::Read, op: "", path: input.path.clone() }];
+        for s in steps {
+            for (access, tmpl) in [(Access::Read, &s.op.read_template), (Access::Write, &s.op.output_template)] {
+                if !tmpl.is_empty() {
+                    let path = expand_template(tmpl, &input.path, &input.rel, run, None)?;
+                    uses.push(PathUse { run, access, op: s.info.name, path });
+                }
+            }
+        }
+        for u in uses {
+            let key = path_key(&cwd, &u.path);
+            let Some(first) = seen.get_mut(&key) else {
+                seen.insert(key, u);
+                continue;
+            };
+            if first.run == run {
+                // Uses within one run happen one after the other. Remember a
+                // write, so that reads by later inputs conflict with it.
+                if u.access == Access::Write {
+                    *first = u;
+                }
+            } else if first.access == Access::Write || u.access == Access::Write {
+                let sized = ["{w}", "{h}"].iter().any(|k| u.path.contains(k));
+                return Err(Error::usage(format!(
+                    "{} and {}, which {}; the inputs are processed in parallel, so the result would depend \
+                     on timing (use a placeholder that tells the inputs apart, such as {{rel}})",
+                    first.describe(inputs),
+                    u.describe(inputs),
+                    if sized { "is the same file if the image sizes match" } else { "is the same file" }
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Normalizes a path for comparing file identities without touching the
+/// file system (outputs usually do not exist yet): relative paths are
+/// resolved against `cwd`, "." and repeated separators are dropped and ".."
+/// removes the preceding component. Paths that only differ in case name
+/// the same file on the usual Windows and macOS file systems, so they are
+/// compared case-insensitively there.
+fn path_key(cwd: &std::path::Path, path: &str) -> String {
+    use std::path::Component;
+    let mut parts: Vec<String> = Vec::new();
+    // Number of leading prefix and root components, which ".." never removes.
+    let mut root = 0;
+    for c in cwd.join(path).components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if parts.len() > root {
+                    parts.pop();
+                }
+            }
+            Component::Prefix(_) | Component::RootDir => {
+                parts.push(c.as_os_str().to_string_lossy().into_owned());
+                root = parts.len();
+            }
+            Component::Normal(name) => parts.push(name.to_string_lossy().into_owned()),
+        }
+    }
+    let key = parts.join("/");
+    if cfg!(any(windows, target_os = "macos")) { key.to_lowercase() } else { key }
+}
+
 /// Runs `idt3tc img ARGS...` and returns the exit code. Errors that are
 /// not usage errors before the first run is started are returned to the
 /// caller.
@@ -463,6 +572,9 @@ pub fn run_img_command(args: &[String]) -> Result<i32> {
                 )));
             }
         }
+    }
+    if let Err(e) = check_path_conflicts(&inputs, &steps) {
+        return usage_exit(e);
     }
 
     let pool = rayon::ThreadPoolBuilder::new()

@@ -100,7 +100,7 @@ Inputs are image files (PNG, JPEG, TGA, BMP, PSD, GIF, HDR, PNM, DDS) or directo
 | `{index}`   | 0-based input number                                      |
 | `{w}` `{h}` | current image size                                        |
 
-With several inputs, each `--save` path must contain an input-dependent placeholder, otherwise the run is rejected (it would overwrite the same file).
+With several inputs, each `--save` path must contain an input-dependent placeholder, otherwise the run is rejected (it would overwrite the same file). The inputs are processed in parallel, so the run is also rejected up front when two inputs would write the same file (for example `{name}` for `a.png` and `sub/a.png`, or for `a.png` and `a.tga`), or when one would write a file that another one reads as its input or through `--load`, `--composite` or `--channel-from`. Paths that differ only in case count as the same file on Windows and macOS.
 
 ### Operations
 

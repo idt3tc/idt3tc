@@ -57,50 +57,8 @@ impl Context {
     /// Expands {name}, {stem}, {ext}, {dir}, {rel}, {index}, {w}, {h} and
     /// {{ / }} in an output path template.
     pub fn expand_path(&self, tmpl: &str) -> Result<String> {
-        let mut out = String::new();
-        let mut rest = tmpl;
-        while let Some(c) = rest.chars().next() {
-            if rest.starts_with("{{") {
-                out.push('{');
-                rest = &rest[2..];
-                continue;
-            }
-            if rest.starts_with("}}") {
-                out.push('}');
-                rest = &rest[2..];
-                continue;
-            }
-            if c != '{' {
-                out.push(c);
-                rest = &rest[c.len_utf8()..];
-                continue;
-            }
-            let Some(close) = rest.find('}') else {
-                return Err(Error::usage(format!("unterminated '{{' in output path '{tmpl}'")));
-            };
-            let key = &rest[1..close];
-            match key {
-                "name" | "stem" => {
-                    out += &if self.input_path.is_empty() { "image".to_string() } else { fs::stem(&self.input_path) }
-                }
-                "ext" => out += &fs::extension(&self.input_path),
-                "dir" => {
-                    let d = fs::dirname(&self.input_path);
-                    out += if d.is_empty() { "." } else { &d };
-                }
-                "rel" => out += if self.input_rel.is_empty() { "image" } else { &self.input_rel },
-                "index" => out += &self.index.to_string(),
-                "w" => out += &self.image.width.to_string(),
-                "h" => out += &self.image.height.to_string(),
-                _ => {
-                    return Err(Error::usage(format!(
-                        "unknown placeholder '{{{key}}}' in output path (known: name, ext, dir, rel, index, w, h)"
-                    )));
-                }
-            }
-            rest = &rest[close + 1..];
-        }
-        Ok(out)
+        let size = (self.image.width, self.image.height);
+        expand_template(tmpl, &self.input_path, &self.input_rel, self.index, Some(size))
     }
 
     /// Message shown unless quiet (stderr).
@@ -131,4 +89,61 @@ impl Context {
 /// True if `tmpl` contains any placeholder that differs between inputs.
 pub fn has_input_placeholder(tmpl: &str) -> bool {
     ["{name}", "{stem}", "{ext}", "{dir}", "{rel}", "{index}"].iter().any(|k| tmpl.contains(k))
+}
+
+/// Expands {name}, {stem}, {ext}, {dir}, {rel}, {index}, {w}, {h} and
+/// {{ / }} in a path template for the given input. Without `size` (when
+/// checking the templates before any image is loaded) {w} and {h} are kept
+/// as they are.
+pub fn expand_template(
+    tmpl: &str,
+    input_path: &str,
+    input_rel: &str,
+    index: usize,
+    size: Option<(i32, i32)>,
+) -> Result<String> {
+    let mut out = String::new();
+    let mut rest = tmpl;
+    while let Some(c) = rest.chars().next() {
+        if rest.starts_with("{{") {
+            out.push('{');
+            rest = &rest[2..];
+            continue;
+        }
+        if rest.starts_with("}}") {
+            out.push('}');
+            rest = &rest[2..];
+            continue;
+        }
+        if c != '{' {
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+            continue;
+        }
+        let Some(close) = rest.find('}') else {
+            return Err(Error::usage(format!("unterminated '{{' in output path '{tmpl}'")));
+        };
+        let key = &rest[1..close];
+        match key {
+            "name" | "stem" => {
+                out += &if input_path.is_empty() { "image".to_string() } else { fs::stem(input_path) }
+            }
+            "ext" => out += &fs::extension(input_path),
+            "dir" => {
+                let d = fs::dirname(input_path);
+                out += if d.is_empty() { "." } else { &d };
+            }
+            "rel" => out += if input_rel.is_empty() { "image" } else { input_rel },
+            "index" => out += &index.to_string(),
+            "w" => out += &size.map_or("{w}".to_string(), |(w, _)| w.to_string()),
+            "h" => out += &size.map_or("{h}".to_string(), |(_, h)| h.to_string()),
+            _ => {
+                return Err(Error::usage(format!(
+                    "unknown placeholder '{{{key}}}' in output path (known: name, ext, dir, rel, index, w, h)"
+                )));
+            }
+        }
+        rest = &rest[close + 1..];
+    }
+    Ok(out)
 }

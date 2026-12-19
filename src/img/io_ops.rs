@@ -48,6 +48,7 @@ fn create_new(arg: &str, o: &mut OptionReader) -> Result<Op> {
 
 fn create_load(arg: &str, _o: &mut OptionReader) -> Result<Op> {
     let arg = arg.to_string();
+    let tmpl = arg.clone();
     Ok(Op::new(move |ctx| {
         let path = ctx.expand_path(&arg)?;
         let (img, li) = load_image(&path)?;
@@ -55,7 +56,8 @@ fn create_load(arg: &str, _o: &mut OptionReader) -> Result<Op> {
         let msg = format!("loaded {path} ({}x{}, {})", ctx.image.width, ctx.image.height, li.format);
         ctx.verbose(msg);
         Ok(())
-    }))
+    })
+    .reading(tmpl))
 }
 
 // --- save ---------------------------------------------------------------------
@@ -275,6 +277,7 @@ fn create_channel_from(arg: &str, o: &mut OptionReader) -> Result<Op> {
     let resize = o.flag("resize", true)?;
     let rs = o.resample_options(Filter::Mitchell, EdgeMode::Clamp, "")?;
     let arg = arg.to_string();
+    let tmpl = arg.clone();
     Ok(Op::new(move |ctx| {
         ctx.require_image("--channel-from")?;
         let path = ctx.expand_path(&arg)?;
@@ -298,7 +301,8 @@ fn create_channel_from(arg: &str, o: &mut OptionReader) -> Result<Op> {
             }
         }
         Ok(())
-    }))
+    })
+    .reading(tmpl))
 }
 
 // --- composite ----------------------------------------------------------------
@@ -321,6 +325,7 @@ fn create_composite(arg: &str, o: &mut OptionReader) -> Result<Op> {
     let opacity = o.number("opacity", 1.0, 0.0, 1.0)? as f32;
     let tile = o.flag("tile", false)?;
     let arg = arg.to_string();
+    let tmpl = arg.clone();
     Ok(Op::new(move |ctx| {
         ctx.require_image("--composite")?;
         let path = ctx.expand_path(&arg)?;
@@ -383,7 +388,8 @@ fn create_composite(arg: &str, o: &mut OptionReader) -> Result<Op> {
             }
         }
         Ok(())
-    }))
+    })
+    .reading(tmpl))
 }
 
 fn with(mut base: Vec<OptionHelp>, extra: Vec<OptionHelp>) -> Vec<OptionHelp> {
@@ -422,7 +428,8 @@ pub fn ops() -> Vec<OpInfo> {
             "The format follows the extension (.tga, .dds, .png, .jpg, .bmp) unless format= is given. PATH may \
              contain placeholders: {name} input file stem, {ext} input extension, {dir} input directory, {rel} \
              path below a directory input (without extension), {index}, {w}, {h}; {{ and }} for literal braces. \
-             Only the options of the chosen format are accepted.",
+             With several inputs, no two inputs may write the same file, and none may write a file that another \
+             one reads. Only the options of the chosen format are accepted.",
             with(
                 vec![
                     opt("format", "auto", "tga, dds, png, jpg, bmp"),

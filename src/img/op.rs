@@ -14,15 +14,25 @@ pub struct Op {
     /// Output path template for ops that write files (used to check that
     /// batch runs do not write every input to the same file).
     pub output_template: String,
+    /// Path template of the file read by ops that read one. The runs for
+    /// different inputs execute in parallel, so no run may write a file
+    /// that another one reads.
+    pub read_template: String,
 }
 
 impl Op {
     pub fn new(f: impl Fn(&mut Context) -> Result<()> + Send + Sync + 'static) -> Self {
-        Op { apply: Box::new(f), output_template: String::new() }
+        Op { apply: Box::new(f), output_template: String::new(), read_template: String::new() }
     }
 
     pub fn with_output(f: impl Fn(&mut Context) -> Result<()> + Send + Sync + 'static, tmpl: &str) -> Self {
-        Op { apply: Box::new(f), output_template: tmpl.to_string() }
+        Op { apply: Box::new(f), output_template: tmpl.to_string(), read_template: String::new() }
+    }
+
+    /// Declares the path template of the file the op reads.
+    pub fn reading(mut self, tmpl: String) -> Self {
+        self.read_template = tmpl;
+        self
     }
 
     pub fn apply(&self, ctx: &mut Context) -> Result<()> {
