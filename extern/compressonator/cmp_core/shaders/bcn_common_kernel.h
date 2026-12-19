@@ -2639,7 +2639,10 @@ static CGU_Vec2ui CompressBlockBC1_RGBA_Internal(const CGU_Vec3f  rgbBlockUVf[BL
 // For each unique value we compute the number of it appearences.
 // qsort((void *)dwBlk, (size_t)dwColors, sizeof(CGU_UINT32), QSortIntCmp);
 #ifndef ASPM_GPU
-            std::sort(dwBlk, dwBlk + 15);
+            // Only the first dwColors entries are filled (pixels below the alpha
+            // threshold are skipped); sorting past them mixes uninitialized stack
+            // memory into the colors and makes the result nondeterministic.
+            std::sort(dwBlk, dwBlk + dwColors);
 #else
             {
                 CGU_UINT32 j;
