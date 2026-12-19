@@ -8,4 +8,6 @@ The branch is the upstream V4.6.0 release (`095a143ad8cfbf9ed5afa4ea63c735bfd0fd
 - `bd95a0a8` Fix signed overflow in BC3/BC4/BC5 alpha index packing
 - `781bc9f1` Sort only the filled colors in the BC1 color encoders
 
+`build.rs` compiles these files together with two files from `cmp/` that stand in for upstream sources left out here: `cmp_cpu_extensions.cpp` replaces `applications/_libs/cmp_math/cpu_extensions.cpp` and reports no SIMD extensions, so that every CPU runs the same scalar code and produces the same bytes, and `cmp_simd_stubs.cpp` satisfies the linker for the SIMD endpoint searches that are then never selected.
+
 Do not edit these files. Fix problems as a commit on the fork's `idt3tc` branch, pin the new commit in `tools/vendor_compressonator.py` and regenerate them with `python3 -I tools/vendor_compressonator.py --repo <clone of the fork>`.

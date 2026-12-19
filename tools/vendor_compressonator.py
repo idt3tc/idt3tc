@@ -65,6 +65,21 @@ FILES = [
     "cmp_core/source/core_simd.h",
 ]
 
+# Written as README.md next to the vendored files.
+README = """\
+# Compressonator CMP_Core (vendored subset)
+
+Files from commit `{commit}` of the `idt3tc` branch of {fork_url}, a fork of AMD Compressonator ({upstream_url}), limited to what the BC1-BC7 block encoders need. Licensed under the MIT license in `license/corelicense.txt`.
+
+The branch is the upstream {upstream_tag} release (`{upstream_commit}`) plus these fixes:
+
+{fixes}
+
+`build.rs` compiles these files together with two files from `cmp/` that stand in for upstream sources left out here: `cmp_cpu_extensions.cpp` replaces `applications/_libs/cmp_math/cpu_extensions.cpp` and reports no SIMD extensions, so that every CPU runs the same scalar code and produces the same bytes, and `cmp_simd_stubs.cpp` satisfies the linker for the SIMD endpoint searches that are then never selected.
+
+Do not edit these files. Fix problems as a commit on the fork's `idt3tc` branch, pin the new commit in `tools/vendor_compressonator.py` and regenerate them with `python3 -I tools/vendor_compressonator.py --repo <clone of the fork>`.
+"""
+
 
 def git(repo, *args):
     """Runs git in `repo` and returns its raw stdout, exiting on failure."""
@@ -98,8 +113,7 @@ def main():
             out = staging / name
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_bytes(data)
-        template = (root / "extern" / "compressonator.README.md").read_text()
-        readme = template.format(
+        readme = README.format(
             fork_url=FORK_URL,
             commit=commit,
             upstream_url=UPSTREAM_URL,
