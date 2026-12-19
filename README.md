@@ -62,6 +62,8 @@ The image output is reproducible too: floating point contraction is disabled for
 
 The `CI` workflow builds and tests every platform on `ubuntu-latest` and runs the reproducibility check. Started manually with `release` checked, it also publishes the binaries, `SHA256SUMS` and `idt3tc.multitool.json` as GitHub release `v<version>`, using the version in `Cargo.toml`. Assets are uploaded into a draft that is only published once all of them arrived intact, and deleted otherwise. An existing release is never overwritten.
 
+`./bump.sh` raises the minor version by one (`X.Y.Z` to `X.(Y+1).0`) in `Cargo.toml`, `pixi.toml` and `Cargo.lock` and commits the change, ready to be pushed and released.
+
 ### With plain cargo
 
 On Linux and macOS, plain cargo with the host's GCC or clang works too, but without the guarantees above:
