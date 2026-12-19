@@ -3,7 +3,7 @@ authors = ["Vorschreibung <vorschreibung@gmail.com>"]
 channels = ['conda-forge']
 name = "idt3tc"
 platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64"]
-version = "0.1.0"
+version = "0.2.0"
 
 # Every task cross compiles for all platforms in dev.py, whatever the host
 # is; `pixi run dev --help` lists the remaining subcommands. Rust itself comes
