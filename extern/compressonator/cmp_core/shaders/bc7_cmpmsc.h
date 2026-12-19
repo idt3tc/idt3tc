@@ -942,12 +942,10 @@ CGU_INT old_expandbits(CGU_INT bits, CGU_INT v)
     return (v << (8 - bits) | v >> (2 * bits - 8));
 }
 
-void old_init_BC7ramps()
+// Fills the global BC7EncodeRamps2 tables; only call it through
+// old_init_BC7ramps(), which makes sure it runs exactly once.
+static void old_build_BC7ramps()
 {
-    CMP_STATIC CGU_BOOL g_rampsInitialized = FALSE;
-    if (g_rampsInitialized == TRUE)
-        return;
-    g_rampsInitialized        = TRUE;
     BC7EncodeRamps2.ramp_init = TRUE;
 
     //bc7_isa(); ASPM_PRINT((" INIT Ramps\n"));
@@ -1071,6 +1069,16 @@ void old_init_BC7ramps()
 
         }  //bits<BIT_RANGE
     }      //clogBC7<LOG_CL_RANGE
+}
+
+void old_init_BC7ramps()
+{
+    // A function-local static is initialized exactly once, and threads that
+    // get here meanwhile wait until that is done. A plain "initialized" flag
+    // set before filling the tables let concurrent first callers encode
+    // with half-built tables.
+    static const bool rampsInitialized = (old_build_BC7ramps(), true);
+    (void)rampsInitialized;
 }
 
 CGV_FLOAT old_img_absf(CGV_FLOAT a)

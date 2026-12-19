@@ -35,7 +35,6 @@ fn main() {
     println!("cargo::rerun-if-changed=cmp");
 
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
-    let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap();
     let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
 
     let mut build = cc::Build::new();
@@ -80,19 +79,6 @@ fn main() {
     // any checkout location).
     for (from, to) in [(&out, "/out"), (&manifest, "/src")] {
         clang_flag(&mut build, &format!("-ffile-prefix-map={}={to}", from.display()));
-    }
-
-    // On Windows x86, cmp_floor() uses the SSE4.1 _mm_floor_ss intrinsic,
-    // which MSVC accepts without any flag but clang only for an SSE4.1
-    // target. Rather than raising the CPU baseline of the whole library, an
-    // SSE2 equivalent is put in place before the code is seen.
-    if target_os == "windows" && (target_arch == "x86_64" || target_arch == "x86") {
-        let compat = manifest.join("cmp/cmp_win_x86_compat.h");
-        if msvc_like {
-            build.flag(format!("/FI{}", compat.display()));
-        } else {
-            build.flag("-include").flag(compat.to_str().unwrap());
-        }
     }
 
     build.compile("idt3tc_cmp_core");

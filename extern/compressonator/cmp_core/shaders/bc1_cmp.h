@@ -2613,10 +2613,16 @@ CMP_STATIC bool cpu_CompressRGBBlockX(CMP_OUT CGU_FLOAT _RsltRmpPnts[NUM_CHANNEL
                                       CMP_IN CGU_FLOAT  fquality)
 {
 #if !defined(ASPM_GPU)
-    if (!g_bc1FunctionPointersSet)
-    {
-        bc1ToggleSIMD(EXTENSION_COUNT);
-    }
+    // Select the endpoint search on first use, unless the caller already
+    // did through the SIMD toggles. The function-local static makes that
+    // happen exactly once and makes concurrent first callers wait for it;
+    // checking and setting the plain flag here raced between threads.
+    static const bool bc1FunctionPointersReady = [] {
+        if (!g_bc1FunctionPointersSet)
+            bc1ToggleSIMD(EXTENSION_COUNT);
+        return true;
+    }();
+    (void)bc1FunctionPointersReady;
 #endif
 
     CGU_FLOAT ALIGN_16 Prj0[BLOCK_SIZE_4X4];

@@ -137,14 +137,12 @@ CMP_EXPORT CGU_INT bc7_isa()
     return -1;
 }
 
-CMP_EXPORT void init_BC7ramps()
+// Fills the global BC7EncodeRamps tables; only call it through
+// init_BC7ramps(), which makes sure it runs exactly once.
+static void build_BC7ramps()
 {
 #ifdef ASPM_GPU
 #else
-    CMP_STATIC CGU_BOOL g_rampsInitialized = FALSE;
-    if (g_rampsInitialized == TRUE)
-        return;
-    g_rampsInitialized       = TRUE;
     BC7EncodeRamps.ramp_init = TRUE;
 
     //bc7_isa(); ASPM_PRINT((" INIT Ramps\n"));
@@ -296,6 +294,16 @@ CMP_EXPORT void init_BC7ramps()
         }  //bits<BIT_RANGE
     }      //clogBC7<LOG_CL_RANGE
 #endif
+}
+
+CMP_EXPORT void init_BC7ramps()
+{
+    // A function-local static is initialized exactly once, and threads that
+    // get here meanwhile wait until that is done. A plain "initialized" flag
+    // set before filling the tables let concurrent first callers encode
+    // with half-built tables.
+    static const bool rampsInitialized = (build_BC7ramps(), true);
+    (void)rampsInitialized;
 }
 
 //----------------------------------------------------------

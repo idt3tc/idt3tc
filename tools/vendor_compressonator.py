@@ -27,7 +27,7 @@ UPSTREAM_URL = "https://github.com/GPUOpen-Tools/compressonator"
 UPSTREAM_TAG = "V4.6.0"
 UPSTREAM_COMMIT = "095a143ad8cfbf9ed5afa4ea63c735bfd0fd04dd"
 # Tip of the fork's idt3tc branch that is vendored.
-COMMIT = "781bc9f1560e825ae47c1cb418609a496c26f5ee"
+COMMIT = "c4d943e12fcd3d1002c5923b7c2c8c7939f77e8e"
 
 # Include closure of the sources compiled by build.rs, plus the license that
 # covers them. Keep this list explicit so upstream changes cannot slip in.

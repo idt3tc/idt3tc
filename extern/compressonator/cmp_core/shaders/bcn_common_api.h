@@ -257,7 +257,11 @@ CMP_STATIC CGU_FLOAT cmp_maxf(CMP_IN CGU_FLOAT a, CMP_IN CGU_FLOAT b)
 
 CMP_STATIC CGU_FLOAT cmp_floor(CMP_IN CGU_FLOAT value)
 {
-#if defined(_M_X64) || defined(_M_IX86) || defined(x86_64) || defined(i386)
+    // _mm_floor_ss is an SSE4.1 instruction. MSVC accepts it for any x86
+    // target, but clang (also as clang-cl) and gcc only when SSE4.1 is
+    // enabled, so use it only then; floor() gives the same result.
+#if (defined(_M_X64) || defined(_M_IX86) || defined(x86_64) || defined(i386)) && \
+    (defined(__SSE4_1__) || (defined(_MSC_VER) && !defined(__clang__)))
     __m128 vectorValue = _mm_set_ss(value);
     return _mm_cvtss_f32(_mm_floor_ss(vectorValue, vectorValue));
 #elif defined(arm) || defined(_M_ARM) || defined(aarch64)
